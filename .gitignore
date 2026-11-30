@@ -6,3 +6,4 @@ data/anforande-*/
 data/diva/
 data/_gamla_exporter/
 .Rhistory
+.venv/
