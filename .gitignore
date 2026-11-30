@@ -1,0 +1,8 @@
+.env
+__pycache__/
+.DS_Store
+# rådata (kan hämtas igen från Riksdagens öppna data och DiVA)
+data/anforande-*/
+data/diva/
+data/_gamla_exporter/
+.Rhistory

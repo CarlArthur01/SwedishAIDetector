@@ -1,0 +1,28 @@
+Skrivet: human_riksdag.jsonl  (496 anföranden)
+Filtrering: total=32317, read_errors=0, drop_debattyp=8135, drop_statsrad=3579, drop_langd=4421, drop_replik=11179, drop_parti=176, kandidater=4827
+Per riksmöte: {'2017/18': 213, '2018/19': 116, '2019/20': 167}
+Per debattyp: {'interpellationsdebatt': 270, 'ärendedebatt': 226}
+Per parti: {'S': 62, 'SD': 62, 'KD': 62, 'C': 62, 'V': 62, 'M': 62, 'L': 62, 'MP': 62}
+Per roll: {'ledamot': 496}
+Unika ämnen: 409
+Ord: min 151, median 424, max 600
+Kontroller (antal texter som träffas):
+  [OK ] Word-fält (STYLEREF/MERGEFORMAT): 0
+  [OK ] HTML-tagg kvar: 0
+  [OK ] HTML-entitet kvar (&...;): 0
+  [OK ] Protokollnotering, t.ex. (Applåder), (forts.), (Beslut fattades …), (TALMANNEN: …): 0
+  [OK ] Tomt stycke (3+ radbrytningar): 0
+  [OK ] Enkel radbrytning (ska vara \n\n): 0
+  [OK ] Mellanslag före skiljetecken: 0
+  [OK ] Dubbla mellanslag: 0
+  [OK ] Blanksteg i början/slutet: 0
+  [OK ] Dubblerade source_id: 0
+  [OK ] Dubblerade texter: 0
+  [OK ] Tom text: 0
+  [OK ] Ordantal utanför 150-600: 0
+  [OK ] n_words stämmer inte med texten: 0
+  [OK ] Saknar ämne eller parti: 0
+  [info] Börjar inte med 'Herr/Fru ...': 0
+  [info] Bindestreck som tankstreck ' - ' (normaliseras efter genereringen): 203
+  [info] Möjlig orddelning från Word, t.ex. 'tillgäng-lighet': 40
+  [info] Raka citattecken ": 50

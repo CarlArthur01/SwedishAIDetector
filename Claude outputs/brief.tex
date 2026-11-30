@@ -1,0 +1,170 @@
+% Project brief -- TDDE16 Text Mining
+% Put this file in the same Overleaf project as the ACL template (acl.sty must be there)
+% and set it as the main document (Menu -> Main document -> brief.tex).
+
+\documentclass[11pt]{article}
+
+\usepackage{acl}          % final version (no "review" option: names shown, no line numbers)
+\usepackage{times}
+\usepackage{latexsym}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{microtype}
+\usepackage{inconsolata}
+\usepackage{booktabs}
+\usepackage{enumitem}
+\setlist{nosep, leftmargin=*}
+
+\title{Project Brief: Detecting AI-Generated Swedish Text\\
+\large Do detectors generalise to unseen generators and genres?}
+
+\author{Carl \\
+  TDDE16 Text Mining, Link\"oping University \\
+  Individual project, November 2026}
+
+\begin{document}
+\maketitle
+
+\section{The Idea}
+
+Build a Swedish dataset of human texts paired with AI-written versions from
+several LLMs and genres, then test whether AI-text detectors still work on
+\textbf{generators and genres they were not trained on}.
+
+\section{Motivation and Gap}
+
+\begin{itemize}
+  \item Detectors reach near-perfect scores in-domain, but real use means
+        unknown models and new kinds of text.
+  \item Multilingual benchmarks (MULTITuDE, Macko et al.\ 2023; M4, Wang et al.\ 2024)
+        do \textbf{not include Swedish}.
+  \item Closest work: \textbf{Suvanto et al.\ (2026)}, Riksdag motions with a linear
+        n-gram model, trained \textbf{only on Gemini}. No test on unseen generators
+        or genres, and no zero-shot detectors.
+  \item This project addresses exactly that gap.
+\end{itemize}
+
+\section{Research Questions}
+
+\begin{enumerate}[label=\textbf{RQ\arabic*}]
+  \item \textbf{In-domain:} How well can AI-generated Swedish be separated from
+        human text when generator and genre are seen in training?
+  \item \textbf{Unseen generator:} How much does detection drop on an LLM the
+        detector never saw?
+  \item \textbf{Unseen genre:} How much does it drop when the genre changes
+        (e.g.\ Riksdag speeches $\rightarrow$ Wikipedia)?
+  \item \textbf{Supervised vs.\ zero-shot:} Do zero-shot methods
+        (Fast-DetectGPT, Binoculars) generalise better, as claimed for English?
+\end{enumerate}
+
+\noindent\textbf{Hypothesis:} trained detectors are near-perfect in-domain but
+drop clearly out of domain; zero-shot is weaker in-domain but more stable,
+though Swedish may be harder for it.
+
+\section{Data}
+
+\paragraph{Human text (pre-2022).} Written before autumn 2022 (pre-ChatGPT),
+so the human class is clean.
+\begin{itemize}
+  \item Riksdag speeches 2017/18--2021/22 ($\sim$1,000)
+  \item Swedish Wikipedia, pre-2022 dump ($\sim$1,000)
+  \item Optional third genre: news or Litteraturbanken ($\sim$500)
+\end{itemize}
+
+\paragraph{AI text.} Three LLMs from different families, at least two open
+(zero-shot needs token probabilities), e.g.\ Gemma, Qwen/Mistral, possibly one
+API model. $\sim$6,000 AI texts in total.
+
+\paragraph{Continuation protocol.} Each human text is split into a
+$\sim$50-word prefix and a continuation. Each LLM continues the same prefix;
+only the continuations are compared. One source gives 1 human + 3 AI versions
+with the same topic, so the detector must learn \emph{style}, not topic.
+
+\section{Soundness Controls}
+
+\begin{itemize}
+  \item Strip chat phrases, markdown and the shared prefix; match length
+        distributions.
+  \item A ``dumb'' detector (length + punctuation only) as a leakage check.
+  \item 70/15/15 split \textbf{by source text}: all versions of one source stay
+        in the same split.
+  \item Balanced 1:1 human/AI in every experiment.
+\end{itemize}
+
+\section{Detectors}
+
+\begin{table}[h]
+\centering
+\small
+\begin{tabular}{@{}ll@{}}
+\toprule
+\textbf{Type} & \textbf{Method} \\
+\midrule
+Baselines  & Majority class; length + punctuation \\
+Classical  & TF-IDF (word + char n-grams) + LR \\
+Neural     & Fine-tuned Swedish BERT (KB-BERT) \\
+Zero-shot  & Log-likelihood, log-rank \\
+Zero-shot  & Fast-DetectGPT (reimplemented) \\
+Zero-shot  & Binoculars (reimplemented) \\
+\bottomrule
+\end{tabular}
+\caption{Detectors compared.}
+\end{table}
+
+\section{Experiments}
+
+\begin{description}[font=\normalfont\bfseries]
+  \item[E1] Train and test on same generator + genre $\rightarrow$ RQ1
+  \item[E2] Train on one generator, test on all three
+            (3$\times$3 generalisation matrix) $\rightarrow$ RQ2, the core result
+  \item[E3] Train on one genre, test on the other $\rightarrow$ RQ3
+  \item[E4] Zero-shot on all test sets vs.\ E1--E3 $\rightarrow$ RQ4
+  \item[E5] Leave-one-generator-out $\rightarrow$ RQ2, more realistic
+  \item[E6] Robustness: text length (50--400 words) and paraphrasing
+  \item[E7] \emph{(Bonus)} Attribution: which LLM wrote it?
+\end{description}
+
+\section{Evaluation and Analysis}
+
+\begin{itemize}
+  \item \textbf{AUROC} (threshold-free, needed for zero-shot) and
+        \textbf{TPR at 1\% FPR}; F1/accuracy for comparison with Suvanto et al.
+  \item 5 seeds for BERT, bootstrap confidence intervals, paired bootstrap tests.
+  \item Generalisation heatmap, length curve, paraphrase drop, top n-gram
+        features (``AI words'' in Swedish), manual analysis of $\sim$100 errors,
+        and which human texts get falsely flagged.
+\end{itemize}
+
+\section{Plan ($\sim$80 h)}
+
+\begin{table}[h]
+\centering
+\small
+\begin{tabular}{@{}lp{0.68\columnwidth}@{}}
+\toprule
+\textbf{Weeks} & \textbf{Work} \\
+\midrule
+w48--49 & Reading, collect human text, sample-check generators, full generation \\
+w50     & Baselines, TF-IDF/LR, BERT $\times$ 5 seeds \\
+w50--51 & Reimplement Fast-DetectGPT + Binoculars, verify on English example \\
+w51--52 & E4--E6, analyses, error analysis \\
+w01--02 & Report \\
+\bottomrule
+\end{tabular}
+\caption{Timeline.}
+\end{table}
+
+\noindent\textbf{Fallback if time runs short:} keep E1, E2, E4; cut E3, E6 and
+the third genre.
+
+\section{Questions for the Examiner}
+
+\begin{enumerate}
+  \item Is a self-generated dataset + reimplementing two zero-shot methods
+        enough for an A on Experimental Setup?
+  \item Are three generators and two genres sufficient, or do you expect more?
+  \item Is it fine to use an API model as one of the generators?
+  \item Any concerns about scope for $\sim$80 hours?
+\end{enumerate}
+
+\end{document}
