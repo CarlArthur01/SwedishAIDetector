@@ -72,14 +72,20 @@ def local_model(m):
     model = getattr(transformers, m["auto_class"]).from_pretrained(
         model_id, quantization_config=None if model_id.endswith("bnb-nf4") else quant,
         dtype=torch.bfloat16, device_map="auto")
-    tok = getattr(proc, "tokenizer", proc)                     # processorer har en tokenizer inuti
+    tok = proc if not m["use_processor"] else getattr(proc, "tokenizer", proc)  # processorer har en tokenizer inuti
     tok.padding_side = "left"                                  # vid batchning: fyll ut till vänster, så alla
     tok.pad_token = tok.pad_token or tok.eos_token             # texter slutar där genereringen ska börja
 
     def generate(prompts, max_tokens):
-        chats = [proc.apply_chat_template([{"role": "user", "content": p}], add_generation_prompt=True,
-                                          tokenize=False, **m.get("chat_template_kwargs", {})) for p in prompts]
-        inputs = tok(chats, return_tensors="pt", padding=True, add_special_tokens=False).to(model.device)
+        if m.get("tokenize_in_template"):                      # t.ex. Mistral (tekken.json): mallen måste tokenisera
+            inputs = tok.apply_chat_template(                  # själv, annars blir [INST] vanlig text
+                [[{"role": "user", "content": p}] for p in prompts], add_generation_prompt=True, tokenize=True,
+                padding=True, return_tensors="pt", return_dict=True, **m.get("chat_template_kwargs", {})
+            ).to(model.device)
+        else:
+            chats = [proc.apply_chat_template([{"role": "user", "content": p}], add_generation_prompt=True,
+                                              tokenize=False, **m.get("chat_template_kwargs", {})) for p in prompts]
+            inputs = tok(chats, return_tensors="pt", padding=True, add_special_tokens=False).to(model.device)
         with torch.inference_mode():
             out = model.generate(**inputs, max_new_tokens=max_tokens, do_sample=True, pad_token_id=tok.pad_token_id,
                                  temperature=CFG["decoding"]["temperature"], top_p=CFG["decoding"]["top_p"])

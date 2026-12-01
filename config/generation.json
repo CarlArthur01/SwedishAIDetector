@@ -39,7 +39,8 @@
       "backend": "hf",
       "model_id": "mistralai/Mistral-Small-3.2-24B-Instruct-2506",
       "auto_class": "AutoModelForImageTextToText",
-      "use_processor": true,
+      "use_processor": false,
+      "tokenize_in_template": true,
       "load_in_4bit": true,
       "chat_template_kwargs": {},
       "batch_size": 4
