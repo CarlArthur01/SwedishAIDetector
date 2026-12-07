@@ -7,3 +7,7 @@ data/diva/
 data/_gamla_exporter/
 .Rhistory
 .venv/
+meeting prep.md
+# Claude output and all notes / markdown files stay local
+Claude outputs/
+*.md

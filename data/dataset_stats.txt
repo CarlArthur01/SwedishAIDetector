@@ -1,0 +1,21 @@
+Skrivet: dataset.jsonl (3980 texter)
+Borttagna källtexter: 1 {'rd-H70938-71': "upprepningsloop i ['gemma']"}
+riksdag: human 495, gemini 495, gemma 495, mistral 495 | split {'train': 343, 'dev': 72, 'test': 80}
+   human    ord median 424, min 151, max 600
+   gemini   ord median 430, min 152, max 726
+   gemma    ord median 418, min 144, max 744
+   mistral  ord median 444, min 130, max 838
+abstract: human 500, gemini 500, gemma 500, mistral 500 | split {'train': 350, 'dev': 73, 'test': 77}
+   human    ord median 193, min 100, max 397
+   gemini   ord median 184, min 90, max 359
+   gemma    ord median 182, min 93, max 346
+   mistral  ord median 155, min 79, max 397
+  [OK ] radbrytning kvar: 0 []
+  [OK ] markdown kvar: 0 []
+  [OK ] nyckelordsrad kvar: 0 []
+  [OK ] tankstreck —/spaced - kvar: 0 []
+  [OK ] typografiska citattecken kvar: 0 []
+  [OK ] dubbla mellanslag: 0 []
+  [OK ] källtexter utan exakt 4 versioner: 0
+  [OK ] dubblerade text_id: 0
+  [OK ] tomma texter: 0
