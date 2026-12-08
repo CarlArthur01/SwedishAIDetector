@@ -4,13 +4,20 @@ Same experiments as train_classic.py:
   E1/E2: train on human texts + ONE generator, test on human texts + EACH generator
   E4:    test the same model on the other genre (same generator)
 Riksdag is run with 5 seeds (BERT results vary between runs), abstracts with 1 seed.
+The decision threshold is fixed on the dev split of the training data (5 % of human dev texts above it)
+and used unchanged on every test set. Every text's score is also saved, so metrics can be recomputed
+later without retraining.
+
+Length curve: the same models (trained on full texts) are tested on texts cut to their first
+25/50/100/200 words, with the dev threshold recomputed on dev texts cut to the same length.
 
 Integrated Gradients (only for seed 0): for each test text, how much did each word push the
 model towards "AI" (positive) or "human" (negative)? Averaged over all test texts it gives a
 top list that can be compared with the Naive Bayes top lists.
 
 Run on the lab computer (GPU) from the Projekt folder:
-  python3 scripts/train_bert.py            # original data  -> data/results/bert_results.csv
+  python3 scripts/train_bert.py            # original data  -> data/results/bert_results.csv (+ bert_scores.jsonl,
+                                           #                   bert_length_results.csv)
   python3 scripts/train_bert.py masked     # masked data    -> data/results/bert_results_masked.csv
 Attribution lists are written to data/results/bert_attributions[_masked].md
 """
@@ -22,7 +29,7 @@ from pathlib import Path
 
 import numpy as np
 import torch
-from sklearn.metrics import f1_score, roc_auc_score, roc_curve
+from sklearn.metrics import f1_score, roc_auc_score
 from transformers import AutoModelForSequenceClassification, AutoTokenizer
 
 MODEL = "KBLab/bert-base-swedish-cased"
@@ -32,6 +39,8 @@ MAX_TOKENS = 512        # BERT's limit; longer texts are cut at the end
 EPOCHS = 3
 BATCH_SIZE = 16
 LEARNING_RATE = 2e-5
+TARGET_FPR = 0.05       # share of human dev texts allowed above the threshold
+LENGTHS = [25, 50, 100, 200]   # words kept from the start of each text in the length curve
 IG_STEPS = 20           # steps from the "empty" text to the real text in Integrated Gradients
 device = "cuda" if torch.cuda.is_available() else "cpu"
 tokenizer = AutoTokenizer.from_pretrained(MODEL)
@@ -41,6 +50,19 @@ def subset(data, genre, split, generator):
     """Human texts + one generator's texts (1:1) from one genre and split."""
     return [r for r in data if r["genre"] == genre and r["split"] == split
             and r["generator"] in ("human", generator)]
+
+
+def cut(rows, n_words):
+    """Copies of the rows with each text cut to its first n_words words."""
+    return [{**r, "text": " ".join(r["text"].split()[:n_words])} for r in rows]
+
+
+def write_csv(path, rows):
+    with open(path, "w", newline="", encoding="utf-8") as f:
+        writer = csv.DictWriter(f, fieldnames=rows[0].keys())
+        writer.writeheader()
+        writer.writerows({k: round(float(v), 4) if isinstance(v, (float, np.floating)) else v
+                          for k, v in r.items()} for r in rows)
 
 
 def encode(texts):
@@ -74,22 +96,30 @@ def train(rows, seed):
 
 @torch.no_grad()
 def predict(model, texts):
-    """Probability of "AI" for each text."""
-    probs = []
+    """AI logit minus human logit for each text (> 0 means the model leans towards AI)."""
+    scores = []
     for start in range(0, len(texts), 32):
         batch = encode(texts[start:start + 32]).to(device)
         with torch.autocast(device, dtype=torch.bfloat16):
-            logits = model(**batch).logits
-        probs += torch.softmax(logits.float(), dim=-1)[:, 1].tolist()
-    return np.array(probs)
+            logits = model(**batch).logits.float()
+        scores += (logits[:, 1] - logits[:, 0]).tolist()
+    return np.array(scores)
 
 
-def evaluate(model, test):
+def dev_threshold(model, dev):
+    """Score that only TARGET_FPR of the human dev texts exceed."""
+    human = [r["text"] for r in dev if r["label"] == "human"]
+    return np.quantile(predict(model, human), 1 - TARGET_FPR)
+
+
+def evaluate(model, test, threshold):
+    """AUROC (no threshold needed) + what happens with the threshold fixed on the training dev split."""
     y = np.array([r["label"] == "ai" for r in test], dtype=int)
     scores = predict(model, [r["text"] for r in test])
-    fpr, tpr, _ = roc_curve(y, scores)
-    return {"auroc": roc_auc_score(y, scores), "tpr_at_1fpr": tpr[fpr <= 0.01].max(),
-            "f1": f1_score(y, scores > 0.5), "n_test": len(y)}
+    flagged = scores > threshold
+    res = {"auroc": roc_auc_score(y, scores), "tpr": flagged[y == 1].mean(), "fpr": flagged[y == 0].mean(),
+           "f1": f1_score(y, flagged), "n_test": len(y)}
+    return res, scores
 
 
 # ---------- Integrated Gradients ----------
@@ -150,39 +180,59 @@ def main():
     genres = ["riksdag"] if suffix else ["riksdag", "abstract"]
     Path("data/results").mkdir(parents=True, exist_ok=True)
     results_path = f"data/results/bert_results{suffix}.csv"
+    length_path = f"data/results/bert_length_results{suffix}.csv"
+    attributions_path = f"data/results/bert_attributions{suffix}.md"
     attribution_lines = ["# Integrated Gradients, KB-BERT (seed 0, test split)\n",
                          "score = mean attribution per occurrence; word must appear in at least 5 test texts."]
 
-    results = []
+    results, length_results = [], []
+    scores_file = open(f"data/results/bert_scores{suffix}.jsonl", "w", encoding="utf-8")
     for genre in genres:
         other = "abstract" if genre == "riksdag" else "riksdag"
         for train_gen in GENERATORS:
             for seed in SEEDS[genre]:
                 print(f"{genre} / {train_gen} / seed {seed}")
                 model = train(subset(data, genre, "train", train_gen), seed)
+                dev = subset(data, genre, "dev", train_gen)
+                threshold = dev_threshold(model, dev)
                 tests = [("E1" if g == train_gen else "E2", genre, g) for g in GENERATORS]
                 tests.append(("E4", other, train_gen))
                 for experiment, test_genre, test_gen in tests:
-                    res = evaluate(model, subset(data, test_genre, "test", test_gen))
+                    test = subset(data, test_genre, "test", test_gen)
+                    res, scores = evaluate(model, test, threshold)
                     results.append({"experiment": experiment, "detector": "bert", "seed": seed,
                                     "train_genre": genre, "test_genre": test_genre,
-                                    "train_gen": train_gen, "test_gen": test_gen, **res})
-                    print(f"    {experiment} test {test_genre}/{test_gen}: AUROC {res['auroc']:.3f}")
+                                    "train_gen": train_gen, "test_gen": test_gen, "threshold": threshold, **res})
+                    for r, sc in zip(test, scores):
+                        scores_file.write(json.dumps({"seed": seed, "train_genre": genre, "train_gen": train_gen,
+                                                      "threshold": round(float(threshold), 4),
+                                                      "text_id": r["text_id"], "label": r["label"],
+                                                      "score": round(float(sc), 4)}) + "\n")
+                    print(f"    {experiment} test {test_genre}/{test_gen}: AUROC {res['auroc']:.3f}, "
+                          f"TPR {res['tpr']:.2f}, FPR {res['fpr']:.2f}")
+                # Length curve (same genre, all generators)
+                for n_words in LENGTHS:
+                    threshold_n = dev_threshold(model, cut(dev, n_words))
+                    for test_gen in GENERATORS:
+                        res, _ = evaluate(model, cut(subset(data, genre, "test", test_gen), n_words), threshold_n)
+                        length_results.append({"detector": "bert", "seed": seed, "genre": genre,
+                                               "train_gen": train_gen, "test_gen": test_gen, "n_words": n_words,
+                                               "threshold": threshold_n, **res})
+                    print(f"    {n_words} words: AUROC " + ", ".join(
+                        f"{r['test_gen']} {r['auroc']:.3f}" for r in length_results[-len(GENERATORS):]))
                 if seed == 0:
                     attribution_lines += attribution_table(model, subset(data, genre, "test", train_gen),
                                                            f"{genre} – human vs {train_gen}")
+                    Path(attributions_path).write_text("\n".join(attribution_lines) + "\n", encoding="utf-8")
                 del model
                 torch.cuda.empty_cache()
                 # Save after every model, so a crash does not lose finished runs
-                with open(results_path, "w", newline="", encoding="utf-8") as f:
-                    writer = csv.DictWriter(f, fieldnames=results[0].keys())
-                    writer.writeheader()
-                    writer.writerows({k: round(v, 4) if isinstance(v, float) else v for k, v in r.items()}
-                                     for r in results)
+                write_csv(results_path, results)
+                write_csv(length_path, length_results)
+                scores_file.flush()
 
-    Path(f"data/results/bert_attributions{suffix}.md").write_text("\n".join(attribution_lines) + "\n",
-                                                                  encoding="utf-8")
-    print(f"Wrote {results_path} and data/results/bert_attributions{suffix}.md")
+    scores_file.close()
+    print(f"Wrote {results_path}, {length_path} and {attributions_path}")
 
 
 if __name__ == "__main__":

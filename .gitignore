@@ -11,3 +11,5 @@ meeting prep.md
 # Claude output and all notes / markdown files stay local
 Claude outputs/
 *.md
+# ...except result tables produced by the scripts
+!data/results/*.md
