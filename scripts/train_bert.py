@@ -15,7 +15,8 @@ Integrated Gradients (only for seed 0): for each test text, how much did each wo
 model towards "AI" (positive) or "human" (negative)? Averaged over all test texts it gives a
 top list that can be compared with the Naive Bayes top lists.
 
-Run on the lab computer (GPU) from the Projekt folder:
+Run on the lab computer (GPU) from the Projekt folder, with the course environment:
+  source /courses/TDDE16/venv/bin/activate
   python3 scripts/train_bert.py            # original data  -> data/results/bert_results.csv (+ bert_scores.jsonl,
                                            #                   bert_length_results.csv)
   python3 scripts/train_bert.py masked     # masked data    -> data/results/bert_results_masked.csv
@@ -32,7 +33,9 @@ import torch
 from sklearn.metrics import f1_score, roc_auc_score
 from transformers import AutoModelForSequenceClassification, AutoTokenizer
 
-MODEL = "KBLab/bert-base-swedish-cased"
+# Local copy on the LiU lab computers; otherwise downloaded from Hugging Face
+LOCAL_MODEL = Path("/courses/TDDE16/models/KBLab/bert-base-swedish-cased")
+MODEL = str(LOCAL_MODEL) if LOCAL_MODEL.exists() else "KBLab/bert-base-swedish-cased"
 GENERATORS = ["gemini", "gemma", "mistral"]
 SEEDS = {"riksdag": [0, 1, 2, 3, 4], "abstract": [0]}
 MAX_TOKENS = 512        # BERT's limit; longer texts are cut at the end

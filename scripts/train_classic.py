@@ -84,11 +84,11 @@ def auroc_ci(y, scores, n=1000):
     return np.percentile(values, 2.5), np.percentile(values, 97.5)
 
 
-def evaluate(model, test, threshold):
+def evaluate(model, test, threshold, ci=True):
     """AUROC (no threshold needed) + what happens with the threshold fixed on the training dev split."""
     y = np.array([r["label"] == "ai" for r in test], dtype=int)
     scores = ai_scores(model, test)
-    lo, hi = auroc_ci(y, scores)
+    lo, hi = auroc_ci(y, scores) if ci else (np.nan, np.nan)      # the bootstrap is the slow part
     flagged = scores > threshold
     return {"auroc": roc_auc_score(y, scores), "auroc_lo": lo, "auroc_hi": hi,
             "tpr": flagged[y == 1].mean(), "fpr": flagged[y == 0].mean(), "f1": f1_score(y, flagged),
