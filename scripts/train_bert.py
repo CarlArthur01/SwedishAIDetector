@@ -33,6 +33,8 @@ import torch
 from sklearn.metrics import f1_score, roc_auc_score
 from transformers import AutoModelForSequenceClassification, AutoTokenizer
 
+from train_classic import cut, subset   # the same helpers as for the classic detectors
+
 # Local copy on the LiU lab computers; otherwise downloaded from Hugging Face
 LOCAL_MODEL = Path("/courses/TDDE16/models/KBLab/bert-base-swedish-cased")
 MODEL = str(LOCAL_MODEL) if LOCAL_MODEL.exists() else "KBLab/bert-base-swedish-cased"
@@ -47,17 +49,6 @@ LENGTHS = [25, 50, 100, 200]   # words kept from the start of each text in the l
 IG_STEPS = 20           # steps from the "empty" text to the real text in Integrated Gradients
 device = "cuda" if torch.cuda.is_available() else "cpu"
 tokenizer = AutoTokenizer.from_pretrained(MODEL)
-
-
-def subset(data, genre, split, generator):
-    """Human texts + one generator's texts (1:1) from one genre and split."""
-    return [r for r in data if r["genre"] == genre and r["split"] == split
-            and r["generator"] in ("human", generator)]
-
-
-def cut(rows, n_words):
-    """Copies of the rows with each text cut to its first n_words words."""
-    return [{**r, "text": " ".join(r["text"].split()[:n_words])} for r in rows]
 
 
 def write_csv(path, rows):

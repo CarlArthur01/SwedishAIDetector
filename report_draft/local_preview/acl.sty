@@ -1,0 +1,10 @@
+% LOCAL PREVIEW ONLY - a rough stand-in for the real ACL style (A4, two columns, same text block).
+% Do NOT upload this file to Overleaf; the Overleaf ACL template has the real acl.sty.
+\NeedsTeXFormat{LaTeX2e}
+\ProvidesPackage{acl}
+\RequirePackage[a4paper,top=2.5cm,bottom=2.5cm,left=2.5cm,right=2.5cm,columnsep=0.6cm]{geometry}
+\RequirePackage[round]{natbib}
+\RequirePackage{url}
+\twocolumn
+\renewcommand{\maketitle}{\twocolumn[{\centering{\Large\bfseries\@title\par}\vspace{1em}{\large\@author\par}\vspace{1.5em}}]}
+\renewenvironment{abstract}{\begin{center}\bfseries Abstract\end{center}\small\quotation}{\endquotation}

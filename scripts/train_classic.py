@@ -150,35 +150,26 @@ def main():
     write_csv(f"data/results/classic_results{suffix}.csv", results)
     write_csv(f"data/results/classic_length_results{suffix}.csv", length_results)
 
-    # Print the matrices (row = trained on, column = tested on)
-    for metric in ["auroc", "tpr", "fpr"]:
-        for detector in ["dum", "nb", "lr"]:
-            for genre in GENRES:
-                print(f"\n{metric.upper()}  {detector} / {genre}   (row = trained on, column = tested on)")
-                print(" " * 9 + "".join(f"{g:>9}" for g in GENERATORS))
-                for tr in GENERATORS:
-                    row = [r[metric] for r in results if r["detector"] == detector and r["train_genre"] == genre
-                           and r["test_genre"] == genre and r["train_gen"] == tr]
-                    print(f"{tr:>9}" + "".join(f"{v:9.3f}" for v in row))
-    print("\nE4 (other genre): detector, trained on, tested on, generator, AUROC, TPR, FPR")
-    for r in results:
-        if r["experiment"] == "E4":
-            print(f"  {r['detector']:4} {r['train_genre']:>8} -> {r['test_genre']:8} {r['train_gen']:8} "
-                  f"{r['auroc']:.3f}  {r['tpr']:.2f}  {r['fpr']:.2f}")
-
-    # Length curve, averaged over the 3x3 generator pairs: diagonal (seen) vs off-diagonal (unseen)
-    print("\nLength curve: mean AUROC / TPR / FPR, seen generator | unseen generator")
+    # Summary, mean over generator pairs (all numbers are in the CSV files)
+    def mean(rows, metric):
+        return np.mean([r[metric] for r in rows])
+    print("\nAUROC / TPR / FPR, mean over generator pairs")
     for detector in ["dum", "nb", "lr"]:
         for genre in GENRES:
-            for n_words in LENGTHS:
-                rows = [r for r in length_results if r["detector"] == detector and r["genre"] == genre
-                        and r["n_words"] == n_words]
-                parts = []
-                for seen in [True, False]:
-                    sel = [r for r in rows if (r["train_gen"] == r["test_gen"]) == seen]
-                    parts.append(" / ".join(f"{np.mean([r[m] for r in sel]):.3f}" for m in ["auroc", "tpr", "fpr"]))
-                print(f"  {detector:4} {genre:8} {n_words:>4} words:  {parts[0]}  |  {parts[1]}")
-
+            mine = [r for r in results if r["detector"] == detector and r["train_genre"] == genre]
+            parts = [f"{name} " + " / ".join(f"{mean(rows, m):.3f}" for m in ["auroc", "tpr", "fpr"])
+                     for name, rows in [("seen", [r for r in mine if r["experiment"] == "E1"]),
+                                        ("unseen", [r for r in mine if r["experiment"] == "E2"]),
+                                        ("other genre", [r for r in mine if r["experiment"] == "E4"])]]
+            print(f"  {detector:4} {genre:8}  " + "   ".join(parts))
+    print("\nLength curve: TPR seen / unseen generator")
+    for detector in ["dum", "nb", "lr"]:
+        for genre in GENRES:
+            mine = [r for r in length_results if r["detector"] == detector and r["genre"] == genre]
+            print(f"  {detector:4} {genre:8}  " + "   ".join(
+                f"{n}: {mean([r for r in mine if r['n_words'] == n and r['train_gen'] == r['test_gen']], 'tpr'):.2f}"
+                f" / {mean([r for r in mine if r['n_words'] == n and r['train_gen'] != r['test_gen']], 'tpr'):.2f}"
+                for n in LENGTHS))
 
 if __name__ == "__main__":
     main()

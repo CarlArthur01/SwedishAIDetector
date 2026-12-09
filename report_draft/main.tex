@@ -1,0 +1,360 @@
+\documentclass[11pt]{article}
+
+% DRAFT 9 Dec, written by Claude from the project notes so the whole report can be seen at once.
+% Not the student's own text: rewrite in your own words. Numbers come from data/results/*.
+% "% CHECK" marks facts to verify against the source before submission.
+
+\usepackage{acl}
+\usepackage{times}
+\usepackage{latexsym}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{microtype}
+\usepackage{inconsolata}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\graphicspath{{../figures/}{figures/}}
+
+\title{What Do Swedish AI-Text Detectors Learn?\\
+Generalisation across Generators and Genres}
+
+\author{Carl Arthur \\
+  Linköping University \\
+  \texttt{carar002@student.liu.se}}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Detectors of machine-generated text are mostly built and evaluated in English and on the generator they were
+trained on. We build a Swedish dataset of 3,980 texts in two genres, Riksdag speeches and thesis abstracts, with
+one human and three machine-generated versions of each source text (Gemini 3.5 Flash-Lite, Gemma 4 and Mistral
+Small 3.2), and train a surface-feature baseline, Naive Bayes, TF-IDF logistic regression and a fine-tuned
+Swedish BERT. On full-length texts all three text classifiers reach an AUROC of at least 0.999, also on generators
+they never saw. The difference between seen and unseen generators only appears for short texts: at 25 words the
+detectors catch 82--92\,\% of a seen generator's texts but 63--76\,\% of an unseen one's. Across genres, ranking
+survives (AUROC 0.82--0.99) but a threshold calibrated on the training genre does not: a speech-trained detector
+flags up to all human abstracts, and the outcome for BERT depends on the random seed. Word statistics, Integrated
+Gradients and a deletion test with a frequency-matched control agree that the detectors rely on a small set of
+lexical markers: formulaic wording, a collective ``we'' voice and traces of the prompt. Deleting 20 such words
+lowers BERT's detection rate on short excerpts from 0.93 to 0.30.
+\end{abstract}
+
+% ---------------------------------------------------------------------------
+\section{Introduction}
+
+Large language models (LLMs) now write fluent text in many languages besides English, and their output is
+appearing in Swedish public institutions: \citet{suvanto2026detecting} estimate that about 6\,\% of recent Riksdag
+motions contain LLM-generated content. % CHECK the exact figure and what it refers to (6 % or 9 %)
+Detecting such text is therefore a practical concern for parliaments, universities and newsrooms.
+
+Studies on English and multilingual data show a consistent pattern: supervised detectors are near-perfect on the
+generator they were trained on, but performance can drop sharply on unseen generators and domains
+\citep{wang-etal-2024-m4,dugan-etal-2024-raid,wu2024detectrl}, and transfer is weaker across model families than
+within them \citep{macko-etal-2023-multitude}. A detector evaluated only on its own generator therefore says
+little about how it would behave in practice, where the generator is unknown. Swedish is absent from the large
+benchmarks, and the two closest Swedish studies either train on a single generator \citep{suvanto2026detecting}
+or measure detectability separately per generator without asking what the detectors rely on \citep{welsh2026llm}.
+
+We ask three questions:
+\textbf{RQ1} How well do detectors trained on one generator detect Swedish text from unseen generators?
+\textbf{RQ2} How well do they transfer to another genre when the decision threshold is fixed in advance?
+\textbf{RQ3} Which textual features do the detectors rely on, and do these explain RQ1 and RQ2?
+
+Our contributions are (1) a Swedish dataset in two genres with three generators and per-source pairing,
+(2) an evaluation with a threshold calibrated on development data and a text-length analysis, which together
+reveal differences hidden by AUROC at full length, and (3) an analysis of the detectors' features where word
+statistics, Integrated Gradients and a controlled deletion test point to the same small set of lexical markers.
+
+% ---------------------------------------------------------------------------
+\section{Related Work}
+
+\paragraph{Generalisation.} M4 \citep{wang-etal-2024-m4} and MULTITuDE \citep{macko-etal-2023-multitude} cover
+several languages and generators and find that fine-tuned detectors degrade on unseen generators, domains and
+languages; MULTITuDE also shows that transfer follows model families. RAID \citep{dugan-etal-2024-raid} and
+DetectRL \citep{wu2024detectrl} add decoding strategies and attacks such as paraphrasing, under which most
+detectors fail. None of these include Swedish.
+
+\paragraph{Swedish.} \citet{suvanto2026detecting} train an interpretable n-gram classifier on Riksdag motions
+and their Gemini-generated versions. \citet{welsh2026llm} compares human and LLM-written Swedish abstracts and
+forum comments, mainly from GPT-5.2, and finds differences in length, punctuation and named entities; detection
+is measured per generator. \citet{landberg2024wolf} tests commercial detectors on Swedish and English text.
+Our work adds the transfer question and an analysis of what the detectors use.
+
+\paragraph{Evaluation at low false positive rates.} Because a false accusation is the most harmful error
+\citep{liang2023gpt}, recent work reports the detection rate at a fixed false positive rate (FPR) rather than
+AUROC alone: 5\,\% in RAID, 1\,\% in \citet{krishna2023paraphrasing}, who calibrate the threshold on human
+text, and 0.01\,\% in \citet{hans2024binoculars}, who note that AUROC is often uncorrelated with performance at
+low FPR. % CHECK quotes in related-work.md §4b
+
+\paragraph{Explaining detectors.} Integrated Gradients \citep{sundararajan2017axiomatic} attributes a neural
+model's decision to its input tokens. Whether attributions are faithful can be tested by deleting the attributed
+tokens \citep{deyoung2020eraser}, although deletion also moves the input out of distribution
+\citep{hooker2019benchmark}. For comparing word use between corpora, the log-odds ratio with an informative prior
+\citep{monroe2008fightin} was developed on political speeches. \citet{kobak2025delving} use excess word
+frequencies to trace LLM-assisted writing in scientific abstracts. % CHECK Kobak reference
+
+% ---------------------------------------------------------------------------
+\section{Data}
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\columnwidth]{pipeline.pdf}
+  \caption{Construction of the dataset. Every human text yields one prompt and three generated texts; all four
+  versions of a source text are always in the same split.}
+  \label{fig:pipeline}
+\end{figure}
+
+Figure~\ref{fig:pipeline} summarises the construction. All human texts predate the release of ChatGPT in
+November 2022, so that the human class is not contaminated.
+
+\paragraph{Human text.} \emph{Riksdag speeches} come from the Riksdag's open data for the sessions 2017/18 to
+2019/20 (32,317 speeches).\footnote{\url{https://data.riksdagen.se}, downloaded 27 Nov 2026.} We kept non-reply
+speeches by members of parliament (not ministers) in committee and interpellation debates, 150--600 words after
+removing Word field codes, HTML and transcript notes such as ``(Applåder)'', and sampled 62 per party with at
+most two per debate. \emph{Thesis abstracts} come from a DiVA export of Swedish student theses from
+2018;\footnote{\url{https://www.diva-portal.org}, exported 27 Nov 2026.} we kept abstracts written entirely in
+Swedish, 100--400 words, with title and keywords, and sampled 500 balanced across research areas where possible.
+Table~\ref{tab:data} gives the sizes.
+
+\paragraph{Machine-generated text.} For each human text we built an instruction prompt from its metadata: party,
+debate topic and length for speeches (``You are a member of parliament for \{party\}. Write your speech in a
+debate in the Swedish Riksdag on \{topic\} \ldots''), and title, keywords and length for abstracts. The target
+length was the human length times 1.15, which compensated for the models' tendency to write short in a pilot
+sample. We used three instruction-tuned generators from two companies: Gemini 3.5 Flash-Lite (closed, free API
+tier), and the open-weight Gemma 4 12B \citep{gemma2026gemma4} and Mistral Small 3.2 24B, run locally in 4-bit,
+all with temperature 0.7 and top-$p$ 0.95. One Gemma output stuck in a repetition loop; its source text was
+removed in all classes, leaving 495 speeches.
+
+\begin{table}[t]
+  \centering\small
+  \begin{tabular}{lrrrr}
+    \toprule
+    & \multicolumn{4}{c}{Median words per text} \\
+    \cmidrule(lr){2-5}
+    Genre & Human & Gemini & Gemma & Mistral \\
+    \midrule
+    Speeches & 424 & 430 & 418 & 444 \\
+    Abstracts & 193 & 184 & 182 & 155 \\
+    \bottomrule
+  \end{tabular}
+  \caption{Dataset. Each genre has one human and three generated versions of every source text
+  (3,980 texts in total). Source texts per split (train/dev/test): speeches 343/72/80, abstracts 350/73/77.}
+  \label{tab:data}
+\end{table}
+
+\paragraph{Cleaning and leakage control.} Both classes were cleaned identically: markdown and chat phrases
+removed, paragraphs joined, all dash and quotation-mark variants normalised (the Riksdag protocols follow the
+stenographers' typography, not the speaker's), and all text normalised to Unicode NFC. The last step was added
+after the feature analysis showed that the top ``human'' words were broken letters from 39 abstracts stored in
+decomposed form. Splits (70/15/15) were made per source text and fixed before generation, so a human text and its
+three generated versions never end up in different splits. Each experiment pairs the human texts with one
+generator, so classes are balanced.
+
+% ---------------------------------------------------------------------------
+\section{Method}
+
+\paragraph{Detectors.} We compare four detectors of increasing capacity: a \emph{surface} baseline (logistic
+regression on 13 length and punctuation features), a leakage check that sees no words; \emph{Naive Bayes} on word
+counts; \emph{logistic regression} on TF-IDF word 1--2-grams and character 3--5-grams; and \emph{KB-BERT}
+\citep{malmsten2020playing} fine-tuned for 3 epochs (batch 16, learning rate $2\cdot10^{-5}$, 512 tokens). The
+classic models use library defaults; we did not tune hyperparameters, since in-genre performance is at the
+ceiling. BERT is trained with five seeds on speeches and one on abstracts.
+
+\paragraph{Experiments.} Each detector is trained on the human texts and one generator (train split) and tested
+on the human texts paired with each of the three generators (seen and unseen, RQ1) and on the other genre
+(RQ2). For the length analysis, the same models are tested on the first 25, 50, 100 or 200 words of each text.
+
+\paragraph{Metrics.} We report AUROC and, following RAID, the detection rate (TPR) and the false positive rate
+(FPR) at a threshold fixed in advance: the score that 5\,\% of the human texts in the training genre's
+development split exceed. The threshold is never adjusted on test data. With about 75 human development texts per
+genre, a 1\,\% threshold would rest on less than one text. For the classic models we report 95\,\% bootstrap
+intervals (1,000 resamples); for BERT the spread over seeds.
+
+\paragraph{Feature analysis.} We rank words by the log-odds ratio with an informative prior
+\citep{monroe2008fightin} between human and generated training texts, and label the top 20 per side and genre
+by hand after reading each word in context (labels in Table~\ref{tab:markers}). For BERT we compute Integrated
+Gradients \citep{sundararajan2017axiomatic} (zero-embedding baseline, 20 steps, summed over word pieces).
+Finally, in a \emph{deletion test} we delete the marker words from the test texts and measure the change in
+detection. Because deleting any words makes a text ungrammatical, we compare with deleting 40 random words, each
+matched in frequency to a marker word (three draws).
+
+The design follows the recommendations of \citet{lones2024avoiding}: test data are not used for any choice,
+related samples share a split, results are repeated over seeds, a naive baseline is included, and the models
+are inspected rather than only scored.
+
+% ---------------------------------------------------------------------------
+\section{Results}
+
+\begin{table}[t]
+  \centering\small
+  \setlength{\tabcolsep}{3.5pt}
+  \begin{tabular}{lcccccccc}
+    \toprule
+    & \multicolumn{2}{c}{Seen gen.} & \multicolumn{2}{c}{Unseen gen.} & \multicolumn{3}{c}{Other genre} \\
+    \cmidrule(lr){2-3}\cmidrule(lr){4-5}\cmidrule(lr){6-8}
+    & AUC & TPR & AUC & TPR & AUC & TPR & FPR \\
+    \midrule
+    \multicolumn{8}{l}{\emph{Trained on speeches} (other genre = abstracts)} \\
+    Surface & .910 & .59 & .543 & .03 & .731 & .51 & .29 \\
+    NB      & 1.00 & 1.00 & .999 & 1.00 & .985 & 1.00 & .67 \\
+    LR      & 1.00 & 1.00 & 1.00 & 1.00 & .987 & .99 & .34 \\
+    BERT    & 1.00 & 1.00 & .999 & .99 & .989 & .93 & .79 \\
+    \midrule
+    \multicolumn{8}{l}{\emph{Trained on abstracts} (other genre = speeches)} \\
+    Surface & .970 & .82 & .930 & .61 & .619 & .00 & .00 \\
+    NB      & 1.00 & 1.00 & .999 & .97 & .821 & .00 & .00 \\
+    LR      & 1.00 & 1.00 & 1.00 & 1.00 & .991 & .22 & .00 \\
+    BERT    & 1.00 & 1.00 & .999 & .99 & .982 & .53 & .01 \\
+    \bottomrule
+  \end{tabular}
+  \caption{Full-length texts, mean over generator pairs. TPR and FPR use the threshold fixed on the training
+  genre's development split (5\,\% FPR); within the genre FPR is 0.01--0.06. BERT on speeches: mean of five
+  seeds; for the other genre its FPR ranges from 0.00 to 1.00 across seeds.}
+  \label{tab:main}
+\end{table}
+
+\paragraph{Unseen generators (RQ1).} Within a genre, all three text classifiers are at the ceiling
+(Table~\ref{tab:main}): AUROC is at least 0.999 and TPR at least 0.97, also for generators that were not in
+the training data, and the five BERT seeds agree closely (standard deviation of TPR below 0.01). The surface baseline is strong within a genre
+(AUROC 0.91 and 0.97) but fails on unseen generators of speeches (0.54), so its cues are generator-specific.
+% Classic bootstrap CIs: add the widest interval here if space, e.g. NB abstracts unseen.
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\columnwidth]{length_curve.pdf}
+  \caption{Share of generated texts detected (TPR at 5\,\% FPR, threshold calibrated on development texts of the
+  same length) against text length. Solid: test generator seen in training; dashed: unseen (mean over generator
+  pairs). Error bars: standard deviation over five BERT seeds.}
+  \label{fig:length}
+\end{figure}
+
+Shorter texts reveal what the full texts hide (Figure~\ref{fig:length}). At 25 words the detectors catch
+82--92\,\% of a seen generator's texts but only 63--76\,\% of an unseen generator's, at the same FPR. The gap
+closes at about 100--200 words. BERT is not better than the linear models on short texts, and on speeches it is
+the weakest on unseen generators (0.63 at 25 words, seed range 0.56--0.68). Across generator pairs, Gemini text
+is the hardest unseen target, and Gemini and Gemma, both from Google, transfer worst to each other
+(TPR 0.40--0.65 at 25 words), so a shared developer does not imply similar text.
+
+\paragraph{Other genre (RQ2).} AUROC stays high across genres (0.82--0.99), but a fixed threshold fails in
+opposite directions (Table~\ref{tab:main}). Detectors trained on speeches flag 34--79\,\% of human abstracts as
+generated, and detectors trained on abstracts miss most generated speeches (TPR 0.00--0.53). For BERT the outcome
+depends on the seed: with identical training data, the speech-trained Gemini models flag between 0\,\% and
+97\,\% of human abstracts, although the same five seeds agree within the genre.
+
+% ---------------------------------------------------------------------------
+\section{Analysis: What Gives It Away?}
+
+\begin{table}[t]
+  \centering\footnotesize
+  \setlength{\tabcolsep}{2.5pt}
+  \begin{tabular}{llrllr}
+    \toprule
+    \multicolumn{3}{c}{Typical of generated text} & \multicolumn{3}{c}{Typical of human text} \\
+    \cmidrule(lr){1-3}\cmidrule(lr){4-6}
+    Word & Label & \% G/H & Word & Label & \% G/H \\
+    \midrule
+    \multicolumn{6}{l}{\emph{Riksdag speeches}} \\
+    vi (we) & voice & 100/92 & jag (I) & voice & 51/96 \\
+    måste (must) & style & 94/49 & man (one) & voice & 20/82 \\
+    vår (our) & voice & 76/25 & tycker & spoken & 1/38 \\
+    idag & spelling & 52/0 & regeringen & genre & 17/55 \\
+    handlar & style & 77/33 & väldigt & spoken & 0/33 \\
+    säkerställa & style & 47/4 & statsrådet & genre & 0/17 \\
+    \midrule
+    \multicolumn{6}{l}{\emph{Thesis abstracts}} \\
+    undersöker & style & 73/5 & har (has) & tense & 40/82 \\
+    uppsats & prompt & 68/6 & var (was) & tense & 8/41 \\
+    bidrar & style & 52/7 & två (two) & specific & 4/29 \\
+    belyser & style & 39/4 & visade & tense & 2/22 \\
+    vikten (av) & style & 34/4 & jag (I) & voice & 0/9 \\
+    \bottomrule
+  \end{tabular}
+  \caption{Marker words from the log-odds ranking (training split, function words omitted). \% G/H: share of
+  generated and human texts containing the word. style = formulaic or evaluative wording (llm-style in Fig.~\ref{fig:deletion}); genre = debate
+  procedure; specific = concrete numbers.}
+  \label{tab:markers}
+\end{table}
+
+\paragraph{Marker words.} Table~\ref{tab:markers} shows the strongest markers. Generated speeches speak with a
+collective party voice (``vi'', ``vår''), use formulaic phrases (``det handlar om'', ``säkerställa'', ``ett
+samhälle där'') and close with ``Tack'' (``thank you''; 77\,\% of generated vs 15\,\% of human speeches contain the word). Human speeches have the speaker's own voice
+(``jag'', ``man''), spoken-language markers (``tycker'', ``väldigt'', ``alltså'') and references to the debate
+(``statsrådet'', ``bifall''). In abstracts, generated text describes the thesis in the present tense with
+evaluative verbs (``undersöker'', ``belyser'', ``bidrar'', ``vikten av''), the Swedish counterparts of the
+excess vocabulary found in English scientific writing \citep{kobak2025delving}; human abstracts report in the
+past tense (``visade'', ``var'') and give concrete numbers. Two markers are artefacts of the setup rather than of
+the models: ``uppsats'' echoes the prompt, and ``idag'' reflects the protocol's style rule: the human speeches write ``i dag'' 222 times and ``idag''
+only 3 times (training split). Removing the debate-procedure sentences from all speeches (7\,\% of
+human words) left AUROC unchanged, so the detectors do not depend on any single cue.
+
+\paragraph{What BERT attends to.} Integrated Gradients for BERT ranks the same families of words highest, plus
+the speaker's own party name, which 97--100\,\% of generated speeches mention against 38\,\% of human ones. This
+cue comes from the prompt (``You are a member of parliament for \{party\}'') and is invisible to word counts,
+since each party name occurs in only one eighth of the texts. Attributions are asymmetric: words pushing
+towards ``generated'' score 3--10 times higher than words pushing towards ``human'', so ``human'' largely means
+that no marker was found. This explains Figure~\ref{fig:length}: a 25-word excerpt often contains no marker.
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\columnwidth]{deletion.pdf}
+  \caption{Deletion test on 50-word excerpts: share of generated texts detected after deleting words from the
+  test texts (threshold fixed on development data; mean over generator pairs; BERT seed 0). Random: 40
+  frequency-matched words, whiskers show the range over three draws. The style set has 9 words for speeches and
+  14 for abstracts.}
+  \label{fig:deletion}
+\end{figure}
+
+\paragraph{Do the detectors use the markers?} Deleting the 20 generated-text markers lowers detection far more
+than deleting 40 frequency-matched random words (Figure~\ref{fig:deletion}). On 50-word abstracts, NB falls
+from 0.91 to 0.67, LR from 0.92 to 0.61 and BERT from 0.93 to 0.30, while random deletion leaves NB and LR
+unchanged. In abstracts the style words alone account for most of the drop; in speeches no single label
+exceeds the random control, only the combined list does. Deleting the human markers instead raises the FPR
+(e.g.\ 0.02 to 0.08 for NB on speeches), consistent with ``human'' meaning ``no markers''.
+
+BERT, the highest-capacity model, depends most on the markers: it is the only detector that also drops on full
+texts (speeches 1.00 to 0.89). It is also the most sensitive to broken text, since random deletion lowers its
+TPR as well (0.87 to 0.74--0.81 on speeches). AUROC separates the two effects: random deletion leaves BERT's
+AUROC almost unchanged (0.98 on speeches, 0.97 on abstracts), which only shifts scores, while deleting the
+markers lowers it to 0.84 on abstracts, which removes the information that ranks the texts.
+
+% ---------------------------------------------------------------------------
+\section{Discussion}
+
+Detection of Swedish LLM text from unseen generators is easy in our setting because the three instruction-tuned
+generators share a register and received the same prompt: they write a collective, formulaic, present-tense
+text that differs from transcribed speech and from student abstracts in the same ways. The generator-specific
+part of the signal is real but redundant, and becomes visible only when texts are short.
+
+Two findings matter for deployment. First, AUROC overstates usability under genre shift: ranking survives,
+but the score scale moves, so a threshold set on one genre either accuses most human writers of another genre or
+catches almost nothing, and for BERT which of these happens depends on the seed. Second, part of what the
+detectors learn is the task setup rather than ``AI-ness'': prompt traces (party name, ``uppsats''), the protocol's
+spelling and the contrast between transcribed speech and written text. Detectors trained on such data may fail
+on generated text produced with other prompts or on human text with other conventions.
+
+% ---------------------------------------------------------------------------
+\section{Conclusion}
+
+\textbf{RQ1:} detectors trained on one generator detect the other two almost perfectly on full texts; a gap of
+about 0.2 in detection rate appears for 25-word texts. \textbf{RQ2:} across genres the ranking transfers but a
+fixed threshold does not, with false positive rates up to 1.00 and seed-dependent outcomes for BERT.
+\textbf{RQ3:} all detectors rely on a small set of lexical markers (formulaic wording, collective voice, tense,
+prompt traces), as shown by word statistics, Integrated Gradients and a controlled deletion test; BERT relies on
+them most.
+
+\section*{Limitations}
+
+One prompt per genre, a single temperature and three generators (two from Google, no GPT model) cover only a
+naive use of LLMs; paraphrasing or prompts asking for a personal style would likely be harder to detect. The
+speeches are transcribed and edited, and the generated speeches lack the debate context the speakers had, which
+partly explains the voice and procedure markers. Each test cell has about 80 human and 80 generated texts, so
+FPR moves in steps of 1.3 points. Hyperparameters were not tuned; BERT on abstracts and in the deletion test was
+run with one seed; Integrated Gradients used one seed and texts truncated to 512 tokens; the marker labels were
+assigned by one annotator. We did not run significance tests for the deletion test beyond the random control.
+% CHECK: add a paired test (e.g. McNemar on per-text decisions) if time allows (Lones 2024, sec. 5.3).
+
+\bibliography{custom}
+\bibliographystyle{acl_natbib}
+
+\end{document}

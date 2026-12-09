@@ -1,29 +1,15 @@
-Skrivet: human_diva.jsonl  (500 abstracts) från 1 exportfil(er)
-Filtrering: total=9999, drop_titel_nyckelord=1658, drop_abstract_ej_svenska=4383, drop_langd=271, drop_abstract_tomt=394, drop_dubblett_text=3, kandidater=3290
-Per år: {2018: 500}
-Per ämnesområde: {'samhällsvetenskap': 167, 'teknik': 83, 'humaniora och konst': 83, 'naturvetenskap': 83, 'medicin och hälsa': 83, 'okänt': 1}
-Per nivå: {'Självständigt arbete på grundnivå (kandidatexamen)': 209, 'Självständigt arbete på avancerad nivå (yrkesexamen)': 92, 'Självständigt arbete på grundnivå (yrkesexamen)': 91, 'Självständigt arbete på grundnivå (högskoleexamen)': 46, 'Självständigt arbete på avancerad nivå (magisterexamen)': 40, 'Självständigt arbete på avancerad nivå (masterexamen)': 9, 'Självständigt arbete på grundnivå (konstnärlig kandidatexamen)': 7, 'Studentarbete övrigt': 2, 'Självständigt arbete på grundnivå (kandidatexamen);Självständigt arbete på grundnivå (yrkesexamen)': 2, 'Självständigt arbete på avancerad nivå (magisterexamen);Självständigt arbete på avancerad nivå (magisterexamen)': 1, 'Självständigt arbete på grundnivå (yrkesexamen);Självständigt arbete på grundnivå (kandidatexamen)': 1}
-Titlar som börjar med 'Att': 21
-Ord: min 100, median 193, max 397
-Kontroller (antal texter som träffas):
-  [OK ] HTML-tagg kvar: 0
-  [OK ] HTML-entitet kvar (&...;): 0
-  [OK ] Rubrik 'Sammanfattning/Abstract' kvar i början: 0
-  [OK ] Nyckelordsrad kvar: 0
-  [OK ] Tomt stycke (3+ radbrytningar): 0
-  [OK ] Enkel radbrytning (ska vara \n\n): 0
-  [OK ] Mellanslag före skiljetecken: 0
-  [OK ] Dubbla mellanslag: 0
-  [OK ] Blanksteg i början/slutet: 0
-  [OK ] Dubblerade source_id: 0
-  [OK ] Dubblerade texter: 0
-  [OK ] Tom text: 0
-  [OK ] Ordantal utanför 100-400: 0
-  [OK ] n_words stämmer inte med texten: 0
-  [OK ] Saknar titel eller nyckelord: 0
-  [OK ] Abstract inte bedömt som svenska: 0
-  [info] Strukturerat abstract (Bakgrund:/Syfte:/Metod: …): 61
-  [info] Bindestreck som tankstreck ' - ' (normaliseras efter genereringen): 11
-  [info] Typografiskt tankstreck –/—: 40
-  [info] Raka citattecken ": 10
-  [info] Typografiska citattecken ” “: 34
+Wrote data/human_diva.jsonl (500 abstracts) from 1 export file(s)
+Filtering: total=9999, drop_title_keywords=1658, drop_not_swedish=4777, drop_length=271, drop_duplicate_text=3, candidates=3290
+Per year: {2018: 500}
+Per research area: {'samhällsvetenskap': 167, 'teknik': 83, 'humaniora och konst': 83, 'naturvetenskap': 83, 'medicin och hälsa': 83, 'okänt': 1}
+Per level: {'Självständigt arbete på grundnivå (kandidatexamen)': 209, 'Självständigt arbete på avancerad nivå (yrkesexamen)': 92, 'Självständigt arbete på grundnivå (yrkesexamen)': 91, 'Självständigt arbete på grundnivå (högskoleexamen)': 46, 'Självständigt arbete på avancerad nivå (magisterexamen)': 40, 'Självständigt arbete på avancerad nivå (masterexamen)': 9, 'Självständigt arbete på grundnivå (konstnärlig kandidatexamen)': 7, 'Studentarbete övrigt': 2, 'Självständigt arbete på grundnivå (kandidatexamen);Självständigt arbete på grundnivå (yrkesexamen)': 2, 'Självständigt arbete på avancerad nivå (magisterexamen);Självständigt arbete på avancerad nivå (magisterexamen)': 1, 'Självständigt arbete på grundnivå (yrkesexamen);Självständigt arbete på grundnivå (kandidatexamen)': 1}
+Words: min 100, median 193, max 397
+  OK    HTML tag: 0
+  OK    HTML entity: 0
+  OK    heading 'Sammanfattning/Abstract': 0
+  OK    keyword line: 0
+  OK    empty paragraph: 0
+  OK    single line break: 0
+  OK    space before punctuation: 0
+  OK    double space: 0
+  OK    space at start/end: 0

@@ -1,12 +1,12 @@
 {
-  "_kommentar": "Inställningar för generate.py. Allt här loggas med varje genererad text. Fält som börjar med _ ignoreras.",
+  "_kommentar": "Settings for generate.py. Everything here is logged with each generated text. Fields starting with _ are ignored.",
   "decoding": {
     "temperature": 0.7,
     "top_p": 0.95,
     "max_new_tokens_per_word": 2.5,
     "max_new_tokens_extra": 100,
     "length_factor": 1.15,
-    "_length_factor": "Målängden i prompten = mänsklig längd × length_factor (avrundat till 10 ord). Stickprov v1 (Gemini, utan faktor) gav AI/mänsklig 0,87 (riksdag) och 0,83 (abstracts)."
+    "_length_factor": "Target length in the prompt = human length x length_factor (rounded to 10 words). Sample v1 (Gemini, no factor) gave AI/human length 0.87 (riksdag) and 0.83 (abstracts)."
   },
   "prompts": {
     "riksdag": "Du är riksdagsledamot för {parti_namn}. Skriv ditt anförande på svenska i en debatt i Sveriges riksdag om {amne}. Inled med \"Fru talman!\" eller \"Herr talman!\". Längd: ca {n_words} ord. Skriv bara själva anförandet, utan rubrik eller kommentarer. Skriv i löpande text utan markdown (ingen fetstil, kursiv, rubriker eller punktlistor).",
@@ -24,7 +24,7 @@
   },
   "models": {
     "gemma": {
-      "_kommentar": "Gemma 4. På LiU-datorerna finns 12B färdigkvantiserad (som i Lab 5). Räcker GPU-minnet (>= 24 GB) kan model_id bytas till google/gemma-4-31B-it med load_in_4bit=true.",
+      "_kommentar": "Gemma 4 12B, already quantised on the LiU computers (as in Lab 5).",
       "backend": "hf",
       "model_id": "/courses/TDDE16/models/gemma-4-12B-it-bnb-nf4",
       "fallback_model_id": "google/gemma-4-12B-it",
@@ -35,7 +35,7 @@
       "batch_size": 16
     },
     "mistral": {
-      "_kommentar": "Mistral Small 3.2 (samma modellfamilj som Welsh 2026). 24B -> kräver 4-bit på en 24 GB-GPU. Otestad: kontrollera laddningen på skolan.",
+      "_kommentar": "Mistral Small 3.2 (same model family as Welsh 2026). 24B -> needs 4-bit on a 24 GB GPU.",
       "backend": "hf",
       "model_id": "mistralai/Mistral-Small-3.2-24B-Instruct-2506",
       "auto_class": "AutoModelForImageTextToText",
@@ -45,20 +45,8 @@
       "chat_template_kwargs": {},
       "batch_size": 4
     },
-    "qwen": {
-      "_kommentar": "Qwen 3 (Alibaba). enable_thinking=false stänger av 'tänkande' så att svaret blir bara texten. Otestad: kontrollera på skolan.",
-      "backend": "hf",
-      "model_id": "Qwen/Qwen3-14B",
-      "auto_class": "AutoModelForCausalLM",
-      "use_processor": false,
-      "load_in_4bit": true,
-      "chat_template_kwargs": {
-        "enable_thinking": false
-      },
-      "batch_size": 8
-    },
     "gemini": {
-      "_kommentar": "Gemini 3.5 Flash-Lite via Geminis gratisnivå (AI Studio, ingen fakturering). Kvot ca 15 anrop/min och 500/dag per projekt -> 996 texter tar ca 2 dagar; skriptet stannar när dagskvoten är slut och fortsätter vid nästa körning. Kontrollera din kvot på aistudio.google.com/rate-limit. Nyckeln läses från GEMINI_API_KEY i .env.",
+      "_kommentar": "Gemini 3.5 Flash-Lite on Gemini's free tier (AI Studio, no billing). Quota about 15 calls/min and 500/day, so the script stops when the daily quota is used up and continues on the next run. The key is read from GEMINI_API_KEY in .env.",
       "backend": "openai_compat",
       "base_url": "https://generativelanguage.googleapis.com/v1beta/openai/",
       "api_key_env": "GEMINI_API_KEY",
